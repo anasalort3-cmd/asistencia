@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Asistencia Inclusiva</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .bg-stone-custom { background-color: #e2e2d9; }
+        
+        .status-btn { transition: all 0.2s ease; border-width: 2px; font-size: 9px; font-weight: 800; }
+        .status-present { background-color: #dcfce7; color: #166534; border-color: #bbf7d0; }
+        .status-absent { background-color: #fee2e2; color: #991b1b; border-color: #fecaca; }
+        .status-late { background-color: #fef9c3; color: #854d0e; border-color: #fef08a; }
+        .status-justified { background-color: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
+        .status-none { background-color: #ffffff; color: #94a3b8; border-color: #e2e8f0; }
+
+        .modal-overlay { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); }
+
+        .class-control-bg {
+            background-image: url('IMG_3740.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+        
+        #studentList > div {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        #studentList > div:hover {
+            background: rgba(255, 255, 255, 0.9);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+    <!-- Sistema de Modales -->
+    <div id="modalContainer" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0"></div>
+        <div class="bg-white rounded-3xl p-6 w-full max-w-md relative z-10 shadow-2xl transform transition-all scale-95 opacity-0" id="modalContent">
+            <h3 id="modalTitle" class="text-xl font-bold text-slate-800 mb-2">Título</h3>
+            <p id="modalDescription" class="text-slate-500 mb-6 text-sm"></p>
+            
+            <div id="modalInputContainer" class="hidden mb-6 space-y-4">
+                <input type="text" id="modalInput" placeholder="Escriba el motivo..." 
+                    class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                
+                <div class="flex flex-col gap-2">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase">Justificante (Imagen del documento)</label>
+                    <input type="file" id="modalFile" accept="image/*" class="text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="closeModal()" class="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors text-xs uppercase">Cerrar</button>
+                <button id="modalConfirmBtn" class="flex-1 px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition-colors text-xs uppercase">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Estadísticas Globales -->
+    <div id="statsModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0" onclick="closeStats()"></div>
+        <div class="bg-white rounded-3xl p-6 md:p-8 w-full max-w-6xl relative z-10 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <h3 class="text-2xl font-bold text-slate-800">Informe General de Asistencia</h3>
+                    <p class="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Comparativa de las 3 Evaluaciones</p>
+                </div>
+                <button onclick="closeStats()" class="bg-slate-100 p-2 rounded-full text-slate-400 hover:text-slate-600 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 gap-8 mb-8">
+                <div class="bg-slate-50 p-4 md:p-8 rounded-3xl border border-slate-100 min-h-[400px]">
+                    <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-6 tracking-widest text-center">Evolución Trimestral del Grupo</h4>
+                    <div class="h-[350px]">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-widest">Desglose numérico por estudiante (Orden Alfabético)</h4>
+                    <div id="rankingList" class="grid grid-cols-1 gap-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">Registro <span class="text-indigo-600">Asistencia</span></h1>
+                <div class="flex items-center gap-2 mt-2">
+                    <div class="bg-indigo-600 text-white py-1 px-4 rounded-full flex items-center gap-2 shadow-sm">
+                        <select id="groupSelector" onchange="switchGroup(this.value)" class="bg-transparent border-none text-xs font-bold focus:ring-0 cursor-pointer"></select>
+                    </div>
+                    <button onclick="openCreateGroupModal()" class="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-full text-indigo-600 hover:bg-indigo-50 shadow-sm transition-all active:scale-90">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" /></svg>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <button onclick="openStats()" class="flex items-center gap-2 bg-slate-800 text-white py-2.5 px-5 rounded-2xl font-bold text-xs hover:bg-slate-700 transition-all shadow-lg uppercase tracking-wider">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    Informe Global
+                </button>
+
+                <div class="flex items-center gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200">
+                    <select id="periodSelector" onchange="switchPeriod(this.value)" class="bg-indigo-50 text-indigo-600 text-xs font-bold py-1.5 px-3 rounded-xl border-none focus:ring-0">
+                        <option value="1">1ª EVAL</option>
+                        <option value="2">2ª EVAL</option>
+                        <option value="3">3ª EVAL</option>
+                    </select>
+                </div>
+                
+                <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200">
+                    <input type="date" id="datePicker" class="bg-transparent border-none focus:ring-0 text-slate-600 font-bold text-xs cursor-pointer">
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <aside class="lg:col-span-1 space-y-6">
+                <div class="bg-stone-custom p-6 rounded-3xl shadow-sm border border-stone-300">
+                    <h2 class="text-sm font-bold mb-4 text-slate-700 uppercase tracking-widest">Añadir Estudiante</h2>
+                    <div class="space-y-4">
+                        <div class="flex justify-center">
+                            <div id="photoPreviewContainer" onclick="document.getElementById('studentPhoto').click()" class="w-24 h-24 rounded-full border-2 border-dashed border-stone-400 flex items-center justify-center cursor-pointer hover:border-indigo-400 overflow-hidden bg-stone-50 transition-all">
+                                <div id="previewPlaceholder" class="text-stone-500 text-center">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2-0 012-2h.93a2 2-0 001.664-.89l.812-1.22A2 2-0 0110.07 4h3.86a2 2-0 011.664.89l.812 1.22A2 2-0 0018.07 7H19a2 2-0 012 2v9a2 2-0 01-2 2H5a2 2-0 01-2-2V9z" /></svg>
+                                    <span class="text-[8px] font-bold">FOTO</span>
+                                </div>
+                                <img id="imagePreview" class="hidden w-full h-full object-cover">
+                            </div>
+                        </div>
+                        <input type="file" id="studentPhoto" accept="image/*" class="hidden" onchange="handleImagePreview(this)">
+                        <input type="text" id="studentName" placeholder="Nombre completo..." class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-xs bg-white/80">
+                        <button onclick="addStudent()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-100 transition-all active:scale-95 text-xs uppercase">Añadir a la lista</button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 text-white p-6 rounded-3xl shadow-xl">
+                    <p id="statsLabel" class="text-[10px] font-bold opacity-50 uppercase tracking-widest mb-3">Balance hoy</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-white/5 p-3 rounded-2xl border border-white/5 text-center">
+                            <span class="block text-[8px] opacity-60">PRESENCIA</span>
+                            <span id="statPresent" class="text-2xl font-bold">0</span>
+                        </div>
+                        <div class="bg-white/5 p-3 rounded-2xl border border-white/5 text-center">
+                            <span class="block text-[8px] opacity-60">AUSENCIAS</span>
+                            <span id="statAbsent" class="text-2xl font-bold text-red-400">0</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="lg:col-span-2">
+                <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden class-control-bg">
+                    <div class="p-4 border-b border-slate-200/50 flex justify-between items-center bg-white/80 backdrop-blur-md">
+                        <h2 class="font-bold text-slate-800 text-xs uppercase tracking-tighter">Control de Clase</h2>
+                        <span id="currentDateDisplay" class="text-[10px] font-bold text-indigo-600 bg-indigo-50/80 px-3 py-1 rounded-full uppercase"></span>
+                    </div>
+                    
+                    <div id="studentList" class="divide-y divide-slate-200/30 max-h-[600px] overflow-y-auto custom-scrollbar">
+                        <!-- Estudiantes dinámicos ordenados alfabéticamente -->
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-3 bg-slate-900 text-white text-[10px] font-bold rounded-2xl shadow-2xl opacity-0 transition-all pointer-events-none z-[101] uppercase tracking-widest">Notificación</div>
+
+    <script>
+        let groups = JSON.parse(localStorage.getItem('groups')) || [{id: 'default', name: 'Grupo A'}];
+        let currentGroupId = localStorage.getItem('currentGroupId') || 'default';
+        let currentPeriod = localStorage.getItem('currentPeriod') || '1';
+        let students = JSON.parse(localStorage.getItem('students')) || [];
+        let attendanceData = JSON.parse(localStorage.getItem('attendance')) || {};
+        let selectedDate = new Date().toISOString().split('T')[0];
+        let currentImageBase64 = null;
+        let activeModalAction = null;
+        let chartInstance = null;
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.style.opacity = '1'; t.style.transform = 'translate(-50%, -10px)';
+            setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%, 0)'; }, 3000);
+        }
+
+        function switchGroup(id) { currentGroupId = id; saveData(); renderAll(); }
+        function switchPeriod(v) { currentPeriod = v; saveData(); renderAll(); }
+
+        function saveData() {
+            localStorage.setItem('groups', JSON.stringify(groups));
+            localStorage.setItem('currentGroupId', currentGroupId);
+            localStorage.setItem('currentPeriod', currentPeriod);
+            localStorage.setItem('students', JSON.stringify(students));
+            localStorage.setItem('attendance', JSON.stringify(attendanceData));
+        }
+
+        function handleImagePreview(input) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    currentImageBase64 = e.target.result;
+                    const img = document.getElementById('imagePreview');
+                    img.src = currentImageBase64;
+                    img.classList.remove('hidden');
+                    document.getElementById('previewPlaceholder').classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function addStudent() {
+            const name = document.getElementById('studentName').value.trim();
+            if (!name) return showToast("Escriba un nombre");
+            students.push({ id: Date.now().toString(), name, groupId: currentGroupId, photo: currentImageBase64 });
+            document.getElementById('studentName').value = '';
+            currentImageBase64 = null;
+            document.getElementById('imagePreview').classList.add('hidden');
+            document.getElementById('previewPlaceholder').classList.remove('hidden');
+            saveData(); renderAll(); showToast("Persona añadida");
+        }
+
+        function openCreateGroupModal() {
+            openModal({
+                title: "Nueva Clase",
+                desc: "¿Cuál es el nombre del grupo?",
+                showInput: true,
+                confirmText: "Crear",
+                action: (val) => {
+                    if (val && val.trim()) {
+                        const ng = { id: Date.now().toString(), name: val.trim() };
+                        groups.push(ng); currentGroupId = ng.id; saveData(); renderAll();
+                    }
+                }
+            });
+        }
+
+        function setAttendance(studentId, status, reason = null, doc = null) {
+            if (!attendanceData[selectedDate]) attendanceData[selectedDate] = {};
+            
+            if ((status === 'absent' || status === 'justified') && !reason) {
+                const s = students.find(x => x.id === studentId);
+                openModal({
+                    title: status === 'absent' ? "Anotar Ausencia" : "Justificar Ausencia",
+                    desc: `${s.name} (${status === 'absent' ? 'Injustificada' : 'Justificada'})`,
+                    showInput: true,
+                    confirmText: "Guardar",
+                    action: (msg) => {
+                        const fileInput = document.getElementById('modalFile');
+                        const file = fileInput.files[0];
+                        if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (e) => setAttendance(studentId, status, msg || 'Sin motivo específico', e.target.result);
+                            reader.readAsDataURL(file);
+                        } else {
+                            setAttendance(studentId, status, msg || (status === 'justified' ? 'Justificada' : 'Sin motivo específico'));
+                        }
+                    }
+                });
+                return;
+            }
+
+            attendanceData[selectedDate][studentId] = { status, period: currentPeriod, reason, doc };
+            saveData(); renderAll();
+        }
+
+        function openModal({title, desc, showInput, confirmText, action}) {
+            const m = document.getElementById('modalContainer');
+            const c = document.getElementById('modalContent');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalDescription').textContent = desc;
+            document.getElementById('modalConfirmBtn').textContent = confirmText || 'OK';
+            document.getElementById('modalInputContainer').classList.toggle('hidden', !showInput);
+            document.getElementById('modalFile').value = ''; 
+            activeModalAction = action;
+            m.classList.remove('hidden');
+            setTimeout(() => { c.classList.remove('scale-95', 'opacity-0'); c.classList.add('scale-100', 'opacity-100'); }, 10);
+        }
+
+        function closeModal() {
+            const c = document.getElementById('modalContent');
+            c.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => document.getElementById('modalContainer').classList.add('hidden'), 200);
+        }
+
+        document.getElementById('modalConfirmBtn').onclick = () => {
+            const val = document.getElementById('modalInput').value;
+            if(activeModalAction) activeModalAction(val);
+            closeModal();
+        };
+
+        function openStats() {
+            document.getElementById('statsModal').classList.remove('hidden');
+            updateCharts();
+        }
+
+        function closeStats() { document.getElementById('statsModal').classList.add('hidden'); }
+
+        function updateCharts() {
+            // Filtrar y Ordenar Alfabéticamente para el informe
+            const filtered = students
+                .filter(s => s.groupId === currentGroupId)
+                .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+            
+            const periods = ["1", "2", "3"];
+            const periodStats = periods.map(p => ({
+                present: 0, late: 0, absent: 0, justified: 0
+            }));
+
+            Object.values(attendanceData).forEach(dayData => {
+                Object.values(dayData).forEach(record => {
+                    const pIdx = periods.indexOf(String(record.period));
+                    if (pIdx !== -1) {
+                        periodStats[pIdx][record.status]++;
+                    }
+                });
+            });
+
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            if(chartInstance) chartInstance.destroy();
+            
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['1ª EVAL', '2ª EVAL', '3ª EVAL'],
+                    datasets: [
+                        { label: 'Presentes', data: periodStats.map(s => s.present), backgroundColor: '#10b981' },
+                        { label: 'Retrasos', data: periodStats.map(s => s.late), backgroundColor: '#f59e0b' },
+                        { label: 'Justificadas', data: periodStats.map(s => s.justified), backgroundColor: '#3b82f6' },
+                        { label: 'Ausencias', data: periodStats.map(s => s.absent), backgroundColor: '#ef4444' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10, weight: 'bold' } } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { display: false } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            const rankingList = document.getElementById('rankingList');
+            rankingList.innerHTML = filtered.map(s => {
+                const sStats = periods.map(p => {
+                    let p_count = 0, l_count = 0, j_count = 0, a_count = 0;
+                    Object.values(attendanceData).forEach(day => {
+                        const r = day[s.id];
+                        if (r && String(r.period) === String(p)) {
+                            if(r.status === 'present') p_count++;
+                            if(r.status === 'late') l_count++;
+                            if(r.status === 'justified') j_count++;
+                            if(r.status === 'absent') a_count++;
+                        }
+                    });
+                    return { p_count, l_count, j_count, a_count, total: p_count + l_count + j_count + a_count };
+                });
+
+                return `
+                    <div class="bg-white border border-slate-100 rounded-3xl p-4 shadow-sm">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
+                                ${s.photo ? `<img src="${s.photo}" class="w-full h-full object-cover rounded-full">` : s.name[0]}
+                            </div>
+                            <span class="text-sm font-bold text-slate-800 uppercase tracking-tight">${s.name}</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-3 gap-2">
+                            ${periods.map((p, idx) => `
+                                <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                                    <p class="text-[8px] font-black text-indigo-500 uppercase mb-2 text-center">${p}ª EVAL</p>
+                                    <div class="grid grid-cols-2 gap-y-2 gap-x-1">
+                                        <div class="text-center">
+                                            <span class="block text-[11px] font-bold text-emerald-600 leading-none">${sStats[idx].p_count}</span>
+                                            <span class="text-[6px] font-bold text-slate-400 uppercase">Pre.</span>
+                                        </div>
+                                        <div class="text-center">
+                                            <span class="block text-[11px] font-bold text-amber-600 leading-none">${sStats[idx].l_count}</span>
+                                            <span class="text-[6px] font-bold text-slate-400 uppercase">Ret.</span>
+                                        </div>
+                                        <div class="text-center">
+                                            <span class="block text-[11px] font-bold text-blue-600 leading-none">${sStats[idx].j_count}</span>
+                                            <span class="text-[6px] font-bold text-slate-400 uppercase">Jus.</span>
+                                        </div>
+                                        <div class="text-center">
+                                            <span class="block text-[11px] font-bold text-red-600 leading-none">${sStats[idx].a_count}</span>
+                                            <span class="text-[6px] font-bold text-slate-400 uppercase">Aus.</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAll() {
+            const gSel = document.getElementById('groupSelector');
+            gSel.innerHTML = groups.map(g => `<option value="${g.id}" ${g.id === currentGroupId ? 'selected' : ''}>${g.name}</option>`).join('');
+            
+            const dateOps = { weekday: 'long', day: 'numeric', month: 'long' };
+            document.getElementById('currentDateDisplay').textContent = new Date(selectedDate + 'T00:00:00').toLocaleDateString('es-ES', dateOps);
+
+            const container = document.getElementById('studentList');
+            
+            // Filtrar y Ordenar Alfabéticamente por nombre
+            const filtered = students
+                .filter(s => s.groupId === currentGroupId)
+                .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="p-12 text-center text-slate-300 text-xs font-bold uppercase tracking-widest">No hay personas registradas en este grupo</div>`;
+            } else {
+                container.innerHTML = filtered.map(s => {
+                    const rec = attendanceData[selectedDate]?.[s.id];
+                    const st = rec?.status || 'none';
+                    const avatar = s.photo ? `<img src="${s.photo}" class="w-full h-full object-cover">` : `<span class="text-indigo-600 font-bold">${s.name[0]}</span>`;
+                    
+                    return `
+                        <div class="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50 transition-all">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-indigo-50 border border-slate-100 flex items-center justify-center overflow-hidden shadow-sm">${avatar}</div>
+                                <div>
+                                    <p class="text-sm font-bold text-slate-700">${s.name}</p>
+                                    <div class="flex items-center gap-2">
+                                        ${rec?.reason ? `<p class="text-[9px] text-slate-400 italic">${rec.reason}</p>` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-2xl">
+                                <button onclick="setAttendance('${s.id}', 'present')" class="px-3 py-2 rounded-xl status-btn ${st==='present'?'status-present':'status-none'}">PRESENTE</button>
+                                <button onclick="setAttendance('${s.id}', 'late')" class="px-3 py-2 rounded-xl status-btn ${st==='late'?'status-late':'status-none'}">RETRASO</button>
+                                <button onclick="setAttendance('${s.id}', 'absent')" class="px-3 py-2 rounded-xl status-btn ${st==='absent'?'status-absent':'status-none'}">AUSENTE</button>
+                                <button onclick="setAttendance('${s.id}', 'justified')" class="px-3 py-2 rounded-xl status-btn ${st==='justified'?'status-justified':'status-none'}">JUSTIF.</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+            updateQuickStats();
+        }
+
+        function updateQuickStats() {
+            const today = attendanceData[selectedDate] || {};
+            const filtered = students.filter(s => s.groupId === currentGroupId);
+            let p = 0, a = 0;
+            filtered.forEach(s => {
+                const st = today[s.id]?.status;
+                if(st === 'present' || st === 'late') p++;
+                if(st === 'absent' || st === 'justified') a++;
+            });
+            document.getElementById('statPresent').textContent = p;
+            document.getElementById('statAbsent').textContent = a;
+        }
+
+        window.onload = () => {
+            document.getElementById('datePicker').value = selectedDate;
+            document.getElementById('datePicker').addEventListener('change', e => { selectedDate = e.target.value; renderAll(); });
+            document.getElementById('periodSelector').value = currentPeriod;
+            renderAll();
+        };
+    </script>
+</body>
+</html>
